@@ -1,0 +1,38 @@
+name: Montar app
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o codigo
+        uses: actions/checkout@v4
+
+      - name: Instalar o Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Preparar o Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Montar o APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Publicar o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk print-studio.apk
+          gh release create "v0.1.${{ github.run_number }}" print-studio.apk \
+            --title "Print Studio 0.1.${{ github.run_number }}" \
+            --notes "Versao automatica do Print Studio."
