@@ -1,11 +1,21 @@
 package com.meuapp.printstudio
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Spinner
@@ -16,12 +26,99 @@ import com.google.android.material.switchmaterial.SwitchMaterial
 // Peças prontas para montar as telas.
 object Ui {
 
+    // Cores do visual (azul e cinza-claro, parecido com o app da HP).
+    val FUNDO: Int = Color.parseColor("#DFE1EE")
+    val BRANCO: Int = Color.WHITE
+    val CARTAO_SUAVE: Int = Color.parseColor("#F2F2F8")
+    val PRIMARIA: Int = Color.parseColor("#4558F5")
+    val TEXTO: Int = Color.parseColor("#26283A")
+    val SUBTEXTO: Int = Color.parseColor("#5F6173")
+    val TRILHO: Int = Color.parseColor("#DADBE6")
+    val CIRCULO: Int = Color.parseColor("#CFD1DE")
+    val ICONE_FUNDO: Int = Color.parseColor("#E8EAFF")
+    val BORDA: Int = Color.parseColor("#55566A")
+
+    fun arredondado(c: Context, cor: Int, raioDp: Float): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(cor)
+        g.cornerRadius = dp(c, raioDp.toInt()).toFloat()
+        return g
+    }
+
+    // Botão redondo cinza com um ícone (voltar, configurações).
+    fun botaoRedondo(c: Context, icone: Int, descricao: String, acao: () -> Unit): ImageView {
+        val v = ImageView(c)
+        v.setImageResource(icone)
+        v.setColorFilter(TEXTO)
+        v.contentDescription = descricao
+        val p = dp(c, 12)
+        v.setPadding(p, p, p, p)
+        val fundo = GradientDrawable()
+        fundo.shape = GradientDrawable.OVAL
+        fundo.setColor(CIRCULO)
+        v.background = fundo
+        v.setOnClickListener { acao() }
+        v.layoutParams = LinearLayout.LayoutParams(dp(c, 48), dp(c, 48))
+        return v
+    }
+
+    // Cartão branco com título, explicação e um ícone do lado direito.
+    fun cartaoAcao(c: Context, icone: Int, titulo: String, sub: String, acao: () -> Unit): View {
+        val l = LinearLayout(c)
+        l.orientation = LinearLayout.HORIZONTAL
+        l.gravity = Gravity.CENTER_VERTICAL
+        val p = dp(c, 20)
+        l.setPadding(p, p, p, p)
+        l.minimumHeight = dp(c, 96)
+        l.background = RippleDrawable(
+            ColorStateList.valueOf(Color.parseColor("#224558F5")),
+            arredondado(c, BRANCO, 28f),
+            arredondado(c, BRANCO, 28f)
+        )
+        l.isClickable = true
+        l.setOnClickListener { acao() }
+
+        val textos = LinearLayout(c)
+        textos.orientation = LinearLayout.VERTICAL
+        val t = TextView(c)
+        t.text = titulo
+        t.textSize = 20f
+        t.setTextColor(TEXTO)
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
+        val s = TextView(c)
+        s.text = sub
+        s.textSize = 15f
+        s.setTextColor(SUBTEXTO)
+        s.setPadding(0, dp(c, 4), 0, 0)
+        textos.addView(t)
+        textos.addView(s)
+        l.addView(textos, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val caixa = FrameLayout(c)
+        caixa.background = arredondado(c, ICONE_FUNDO, 18f)
+        val img = ImageView(c)
+        img.setImageResource(icone)
+        img.setColorFilter(PRIMARIA)
+        caixa.addView(img, FrameLayout.LayoutParams(dp(c, 28), dp(c, 28), Gravity.CENTER))
+        val lpCaixa = LinearLayout.LayoutParams(dp(c, 56), dp(c, 56))
+        lpCaixa.marginStart = dp(c, 12)
+        l.addView(caixa, lpCaixa)
+
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(c, 12)
+        l.layoutParams = lp
+        return l
+    }
+
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density).toInt()
 
     fun coluna(c: Context): LinearLayout {
         val l = LinearLayout(c)
         l.orientation = LinearLayout.VERTICAL
-        val p = dp(c, 16)
+        val p = dp(c, 20)
         l.setPadding(p, p, p, p)
         return l
     }
@@ -42,10 +139,11 @@ object Ui {
         return v
     }
 
-    fun texto(c: Context, t: String, tamanho: Float = 16f): TextView {
+    fun texto(c: Context, t: String, tamanho: Float = 16f, cor: Int = TEXTO): TextView {
         val v = TextView(c)
         v.text = t
         v.textSize = tamanho
+        v.setTextColor(cor)
         v.setPadding(0, dp(c, 4), 0, dp(c, 4))
         return v
     }
@@ -54,6 +152,7 @@ object Ui {
         val v = TextView(c)
         v.text = t
         v.textSize = 18f
+        v.setTextColor(TEXTO)
         v.setTypeface(null, Typeface.BOLD)
         v.setPadding(0, dp(c, 20), 0, dp(c, 6))
         return v
@@ -71,6 +170,7 @@ object Ui {
     fun botao(c: Context, t: String, acao: () -> Unit): MaterialButton {
         val b = MaterialButton(c)
         b.text = t
+        b.cornerRadius = dp(c, 28)
         b.setOnClickListener { acao() }
         b.layoutParams = parametros(c)
         return b
@@ -79,7 +179,7 @@ object Ui {
     fun botaoGrande(c: Context, t: String, acao: () -> Unit): MaterialButton {
         val b = botao(c, t, acao)
         b.textSize = 18f
-        b.minimumHeight = dp(c, 64)
+        b.minimumHeight = dp(c, 60)
         return b
     }
 
@@ -87,6 +187,7 @@ object Ui {
     fun botaoPequeno(c: Context, t: String, comPeso: Boolean, acao: () -> Unit): MaterialButton {
         val b = MaterialButton(c)
         b.text = t
+        b.cornerRadius = dp(c, 20)
         b.setOnClickListener { acao() }
         val p = if (comPeso) {
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -203,5 +304,27 @@ object Ui {
         l.addView(txt, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         l.addView(mais)
         return l
+    }
+}
+
+
+// Uma barrinha de tinta: fundo cinza e a cor subindo de baixo até o nível.
+class BarraTinta(c: Context, private val cor: Int, private val nivel: Int) : View(c) {
+    private val pincel = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val caminho = Path()
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        caminho.reset()
+        caminho.addRoundRect(RectF(0f, 0f, w, h), w / 2f, w / 2f, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(caminho)
+        pincel.color = Ui.TRILHO
+        canvas.drawRect(0f, 0f, w, h, pincel)
+        pincel.color = cor
+        val topo = h * (1f - nivel.coerceIn(0, 100) / 100f)
+        canvas.drawRect(0f, topo, w, h, pincel)
+        canvas.restore()
     }
 }

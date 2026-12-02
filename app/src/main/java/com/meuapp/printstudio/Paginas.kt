@@ -2,7 +2,11 @@ package com.meuapp.printstudio
 
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -16,6 +20,7 @@ abstract class Pagina(val a: MainActivity) {
     abstract val titulo: String
     open val passo: String get() = ""
     open val atualizavel: Boolean get() = false
+    open val semBarra: Boolean get() = false
     abstract fun criar(): View
 }
 
@@ -25,31 +30,202 @@ abstract class Pagina(val a: MainActivity) {
 class PaginaInicio(a: MainActivity) : Pagina(a) {
     override val titulo: String get() = "Print Studio"
     override val atualizavel: Boolean get() = true
+    override val semBarra: Boolean get() = true
 
     override fun criar(): View {
         val s = a.sessao
         val col = Ui.coluna(a)
 
-        val status = if (s.conectada) {
-            "Impressora: ${s.nomeImpressora} (${s.situacao})"
-        } else {
-            "Impressora não conectada"
-        }
-        col.addView(Ui.texto(a, status, 16f))
+        // Linha de cima: botão de configurações no canto direito
+        val topo = Ui.linha(a)
+        topo.addView(View(a), LinearLayout.LayoutParams(0, 1, 1f))
+        topo.addView(Ui.botaoRedondo(a, R.drawable.ic_config, "Configurações") {
+            a.ir(PaginaConfiguracoes(a))
+        })
+        col.addView(topo)
+
+        val grande = TextView(a)
+        grande.text = "Minha impressora"
+        grande.textSize = 34f
+        grande.setTextColor(Ui.TEXTO)
+        grande.setTypeface(null, Typeface.BOLD)
+        grande.setPadding(0, Ui.dp(a, 12), 0, 0)
+        col.addView(grande)
+
+        val nome = TextView(a)
+        nome.text = if (s.conectada) s.nomeImpressora else "Nenhuma impressora conectada"
+        nome.textSize = 20f
+        nome.setTextColor(Ui.PRIMARIA)
+        nome.setPadding(0, Ui.dp(a, 2), 0, Ui.dp(a, 16))
+        col.addView(nome)
+
+        col.addView(cartaoTinta())
+        col.addView(pilulaEstado())
 
         val nova = s.atualizacao
         if (nova != null && nova.numero > s.versaoAtual) {
-            col.addView(Ui.secao(a, "Tem versão nova do app: ${nova.nome}"))
-            col.addView(Ui.botao(a, "Baixar no GitHub") { a.abrirLink(nova.link) })
+            col.addView(bannerAtualizacao(nova))
         }
 
         col.addView(Ui.espaco(a, 12))
-        col.addView(Ui.botaoGrande(a, "Imprimir foto") { a.comecarFoto() })
-        col.addView(Ui.botaoGrande(a, "Fazer quadro") { a.comecarQuadro() })
-        col.addView(Ui.botaoGrande(a, "Documentos e outros") { a.comecarDocumento() })
-        col.addView(Ui.botaoGrande(a, "Impressora e tinta") { a.ir(PaginaImpressora(a)) })
-        col.addView(Ui.botaoGrande(a, "Histórico") { a.ir(PaginaHistorico(a)) })
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_foto, "Imprimir fotos", "Ajuste as cores e imprima") {
+                a.comecarFoto()
+            }
+        )
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_quadro, "Fazer quadro", "Tamanhos de quadro com marcas de corte") {
+                a.comecarQuadro()
+            }
+        )
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_doc, "Imprimir documentos", "PDF e imagens, escolhendo as páginas") {
+                a.comecarDocumento()
+            }
+        )
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_impressora, "Impressora e tinta", "Conectar, ver tinta e imprimir teste") {
+                a.ir(PaginaImpressora(a))
+            }
+        )
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_historico, "Histórico", "Veja o que você já imprimiu") {
+                a.ir(PaginaHistorico(a))
+            }
+        )
+        col.addView(
+            Ui.cartaoAcao(a, R.drawable.ic_config, "Configurações", "Padrões de impressão e atualização") {
+                a.ir(PaginaConfiguracoes(a))
+            }
+        )
+        col.addView(Ui.espaco(a, 24))
         return col
+    }
+
+    private fun letra(nome: String): String = when (nome) {
+        "Preto" -> "K"
+        "Ciano" -> "C"
+        "Magenta" -> "M"
+        "Amarelo" -> "Y"
+        else -> nome.take(1).uppercase()
+    }
+
+    private fun cartaoTinta(): View {
+        val s = a.sessao
+        val temNiveis = s.conectada && s.tintas.isNotEmpty()
+        val tintas: List<Tinta> = if (temNiveis) {
+            s.tintas
+        } else {
+            listOf(
+                Tinta("Preto", 0, Color.BLACK),
+                Tinta("Ciano", 0, Color.parseColor("#009FD4")),
+                Tinta("Magenta", 0, Color.parseColor("#E2207C")),
+                Tinta("Amarelo", 0, Color.parseColor("#FFD200"))
+            )
+        }
+
+        val cartao = LinearLayout(a)
+        cartao.orientation = LinearLayout.VERTICAL
+        val p = Ui.dp(a, 20)
+        cartao.setPadding(p, p, p, p)
+        cartao.background = Ui.arredondado(a, Ui.CARTAO_SUAVE, 28f)
+
+        val fila = LinearLayout(a)
+        fila.orientation = LinearLayout.HORIZONTAL
+        for (t in tintas) {
+            val coluna = LinearLayout(a)
+            coluna.orientation = LinearLayout.VERTICAL
+            coluna.gravity = Gravity.CENTER_HORIZONTAL
+            coluna.addView(
+                BarraTinta(a, t.cor, t.nivel),
+                LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 96))
+            )
+            val l = Ui.texto(a, letra(t.nome), 16f)
+            l.gravity = Gravity.CENTER
+            coluna.addView(l)
+            if (temNiveis) {
+                coluna.addView(Ui.texto(a, "${t.nivel}%", 11f, Ui.SUBTEXTO))
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginEnd = Ui.dp(a, 14)
+            fila.addView(coluna, lp)
+        }
+        cartao.addView(fila)
+        cartao.addView(
+            Ui.texto(
+                a,
+                if (temNiveis) "Níveis estimados de suprimentos" else "Conecte a impressora para ver a tinta",
+                14f,
+                Ui.SUBTEXTO
+            )
+        )
+
+        cartao.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        return cartao
+    }
+
+    private fun pilulaEstado(): View {
+        val s = a.sessao
+        val v = TextView(a)
+        v.text = when {
+            s.conectada -> "Conectada - ${s.situacao}"
+            s.mensagem == "Conectando..." -> "Conectando..."
+            else -> "Não conectada. Toque para conectar"
+        }
+        v.textSize = 16f
+        v.setTextColor(Ui.TEXTO)
+        v.setPadding(Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 14))
+        val borda = GradientDrawable()
+        borda.cornerRadius = Ui.dp(a, 28).toFloat()
+        borda.setStroke(Ui.dp(a, 2), Ui.BORDA)
+        borda.setColor(Ui.BRANCO)
+        v.background = borda
+        v.setOnClickListener { a.ir(PaginaImpressora(a)) }
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = Ui.dp(a, 12)
+        v.layoutParams = lp
+        return v
+    }
+
+    private fun bannerAtualizacao(nova: Atualizacao.Nova): View {
+        val caixa = LinearLayout(a)
+        caixa.orientation = LinearLayout.VERTICAL
+        val p = Ui.dp(a, 24)
+        caixa.setPadding(p, p, p, p)
+        val fundo = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Ui.PRIMARIA, Ui.PRIMARIA, Color.parseColor("#88D4DC"))
+        )
+        fundo.cornerRadius = Ui.dp(a, 28).toFloat()
+        caixa.background = fundo
+
+        val t = Ui.texto(a, "Versão nova do app", 22f, Color.WHITE)
+        t.setTypeface(null, Typeface.BOLD)
+        caixa.addView(t)
+        caixa.addView(
+            Ui.texto(a, "A versão ${nova.nome} já está pronta. Atualize para ter as melhorias.", 16f, Color.WHITE)
+        )
+        val botao = Ui.botao(a, "Atualizar agora") { a.instalarAtualizacao(nova) }
+        botao.backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+        botao.setTextColor(Ui.PRIMARIA)
+        caixa.addView(botao)
+
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = Ui.dp(a, 16)
+        caixa.layoutParams = lp
+        return caixa
     }
 }
 
@@ -526,6 +702,76 @@ class PaginaHistorico(a: MainActivity) : Pagina(a) {
                 a.mostrarTopo()
             })
         }
+        return col
+    }
+}
+
+// ---------------------------------------------------------------
+// Configurações
+// ---------------------------------------------------------------
+class PaginaConfiguracoes(a: MainActivity) : Pagina(a) {
+    override val titulo: String get() = "Configurações"
+    override val atualizavel: Boolean get() = true
+
+    override fun criar(): View {
+        val s = a.sessao
+        val col = Ui.coluna(a)
+
+        col.addView(Ui.secao(a, "Impressão padrão"))
+        col.addView(Ui.texto(a, "Valem sempre que você começa uma foto ou quadro novo.", 14f, Ui.SUBTEXTO))
+
+        val qualidades = Catalogo.qualidades
+        val indiceQualidade = qualidades.indexOfFirst { it.valor == Config.qualidade(a) }.coerceAtLeast(0)
+        col.addView(Ui.seletor(a, "Qualidade", qualidades, indiceQualidade) {
+            Config.definirQualidade(a, it.valor)
+        })
+
+        val cores = listOf("Colorido", "Preto e branco")
+        col.addView(Ui.seletor(a, "Cor", cores, if (Config.colorido(a)) 0 else 1) {
+            Config.definirColorido(a, it == "Colorido")
+        })
+
+        col.addView(Ui.chave(a, "Sem borda (encher a folha)", Config.semBorda(a)) {
+            Config.definirSemBorda(a, it)
+        })
+        col.addView(Ui.contador(a, "Cópias", Config.copias(a), 1, 99) {
+            Config.definirCopias(a, it)
+        })
+
+        col.addView(Ui.secao(a, "Atualização do app"))
+        col.addView(Ui.chave(a, "Avisar quando sair versão nova", Config.avisarAtualizacao(a)) {
+            Config.definirAvisarAtualizacao(a, it)
+        })
+        col.addView(Ui.texto(a, "Versão instalada: ${s.versaoNome}", 15f))
+        val nova = s.atualizacao
+        if (nova != null && nova.numero > s.versaoAtual) {
+            col.addView(Ui.texto(a, "Versão nova pronta: ${nova.nome}", 15f, Ui.PRIMARIA))
+            col.addView(Ui.botao(a, "Atualizar agora") { a.instalarAtualizacao(nova) })
+        }
+        col.addView(Ui.botao(a, "Procurar atualização") { a.procurarAtualizacao(true) })
+
+        col.addView(Ui.secao(a, "Impressora"))
+        col.addView(
+            Ui.texto(
+                a,
+                if (s.ip.isEmpty()) "Nenhuma impressora salva." else "Impressora salva: ${s.ip}",
+                15f
+            )
+        )
+        col.addView(Ui.botao(a, "Procurar ou trocar impressora") { a.ir(PaginaImpressora(a)) })
+        if (s.ip.isNotEmpty()) {
+            col.addView(Ui.botao(a, "Esquecer impressora") { a.esquecerImpressora() })
+        }
+
+        col.addView(Ui.secao(a, "Dados"))
+        col.addView(Ui.botao(a, "Limpar histórico") {
+            Historico.limpar(a)
+            a.avisar("Histórico limpo.")
+        })
+
+        col.addView(Ui.secao(a, "Sobre"))
+        col.addView(Ui.texto(a, "Print Studio ${s.versaoNome}", 15f))
+        col.addView(Ui.espaco(a, 24))
         return col
     }
 }

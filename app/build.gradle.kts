@@ -17,10 +17,19 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("print-studio.jks")
-            storePassword = "printstudio"
-            keyAlias = "printstudio"
-            keyPassword = "printstudio"
+            val arquivoSecreto = System.getenv("CHAVE_ARQUIVO")
+            val senhaSecreta = System.getenv("CHAVE_SENHA")
+            if (!arquivoSecreto.isNullOrEmpty() && !senhaSecreta.isNullOrEmpty()) {
+                storeFile = file(arquivoSecreto)
+                storePassword = senhaSecreta
+                keyAlias = System.getenv("CHAVE_APELIDO") ?: "printstudio"
+                keyPassword = System.getenv("CHAVE_SENHA_CHAVE") ?: senhaSecreta
+            } else {
+                storeFile = file("print-studio.jks")
+                storePassword = "printstudio"
+                keyAlias = "printstudio"
+                keyPassword = "printstudio"
+            }
         }
     }
 

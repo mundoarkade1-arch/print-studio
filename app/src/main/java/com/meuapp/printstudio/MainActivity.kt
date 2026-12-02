@@ -4,19 +4,25 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -26,7 +32,9 @@ class MainActivity : AppCompatActivity() {
     private val pilha = ArrayList<Pagina>()
     private lateinit var barraTitulo: TextView
     private lateinit var barraPasso: TextView
-    private lateinit var botaoVoltar: TextView
+    private lateinit var botaoVoltar: View
+    private lateinit var barra: LinearLayout
+    private var avisouAtualizacao = false
     private lateinit var conteudo: FrameLayout
 
     private var aoEscolher: ((Uri) -> Unit)? = null
@@ -44,25 +52,27 @@ class MainActivity : AppCompatActivity() {
 
         val raiz = LinearLayout(this)
         raiz.orientation = LinearLayout.VERTICAL
+        raiz.setBackgroundColor(Ui.FUNDO)
 
-        val barra = LinearLayout(this)
+        barra = LinearLayout(this)
         barra.orientation = LinearLayout.HORIZONTAL
         barra.gravity = Gravity.CENTER_VERTICAL
-        barra.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8))
+        barra.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 8))
 
-        botaoVoltar = TextView(this)
-        botaoVoltar.text = "←"
-        botaoVoltar.textSize = 28f
-        botaoVoltar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0)
-        botaoVoltar.setOnClickListener { voltar() }
+        botaoVoltar = Ui.botaoRedondo(this, R.drawable.ic_voltar, "Voltar") { voltar() }
+        val lpVoltar = LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48))
+        lpVoltar.marginEnd = Ui.dp(this, 14)
+        botaoVoltar.layoutParams = lpVoltar
 
         val bloco = LinearLayout(this)
         bloco.orientation = LinearLayout.VERTICAL
         barraTitulo = TextView(this)
-        barraTitulo.textSize = 20f
+        barraTitulo.textSize = 24f
+        barraTitulo.setTextColor(Ui.TEXTO)
         barraTitulo.setTypeface(null, Typeface.BOLD)
         barraPasso = TextView(this)
-        barraPasso.textSize = 13f
+        barraPasso.textSize = 14f
+        barraPasso.setTextColor(Ui.SUBTEXTO)
         bloco.addView(barraTitulo)
         bloco.addView(barraPasso)
 
@@ -129,6 +139,7 @@ class MainActivity : AppCompatActivity() {
 
     fun mostrarTopo() {
         val p = pilha.lastOrNull() ?: return
+        barra.visibility = if (p.semBarra) View.GONE else View.VISIBLE
         barraTitulo.text = p.titulo
         barraPasso.text = p.passo
         barraPasso.visibility = if (p.passo.isEmpty()) View.GONE else View.VISIBLE
@@ -163,6 +174,7 @@ class MainActivity : AppCompatActivity() {
 
     fun comecarFoto() {
         sessao.trabalho = Trabalho("foto")
+        Config.aplicar(this, sessao.trabalho)
         escolher(arrayOf("image/*")) { uri ->
             carregarImagem(uri) { ir(PaginaPapel(this)) }
         }
@@ -170,6 +182,7 @@ class MainActivity : AppCompatActivity() {
 
     fun comecarQuadro() {
         sessao.trabalho = Trabalho("quadro")
+        Config.aplicar(this, sessao.trabalho)
         escolher(arrayOf("image/*")) { uri ->
             carregarImagem(uri) { ir(PaginaTamanhoQuadro(this)) }
         }
@@ -212,6 +225,7 @@ class MainActivity : AppCompatActivity() {
         val t = Trabalho("doc")
         t.qualidade = 4
         t.semBorda = false
+        t.colorido = Config.colorido(this)
         t.papel = Catalogo.a4
         t.docUri = uri
         t.docNome = nomeDoArquivo(uri)
@@ -283,6 +297,21 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // ---------- Esquecer a impressora ----------
+
+    fun esquecerImpressora() {
+        sessao.ip = ""
+        sessao.conectada = false
+        sessao.nomeImpressora = ""
+        sessao.situacao = ""
+        sessao.tintas = emptyList()
+        sessao.tipos = Catalogo.tiposPadrao
+        sessao.mensagem = "Toque em Procurar para achar a impressora."
+        getSharedPreferences("print_studio", Context.MODE_PRIVATE).edit().remove("ip").apply()
+        avisar("Impressora esquecida.")
+        mostrarTopo()
+    }
+
     // ---------- Atualização do app ----------
 
     fun procurarAtualizacao(avisarResultado: Boolean) {
@@ -293,7 +322,10 @@ class MainActivity : AppCompatActivity() {
                     if (nova != null && nova.numero > sessao.versaoAtual) {
                         sessao.atualizacao = nova
                         atualizarSeAtualizavel()
-                        if (avisarResultado) avisar("Tem versão nova: ${nova.nome}. Veja na tela inicial.")
+                        if (avisarResultado || (Config.avisarAtualizacao(this) && !avisouAtualizacao)) {
+                            avisouAtualizacao = true
+                            perguntarAtualizar(nova)
+                        }
                     } else if (avisarResultado) {
                         avisar("Você já está na versão mais nova.")
                     }
@@ -302,5 +334,62 @@ class MainActivity : AppCompatActivity() {
                 if (avisarResultado) runOnUiThread { avisar("Não consegui verificar. Confira a internet.") }
             }
         }.start()
+    }
+
+    private fun perguntarAtualizar(nova: Atualizacao.Nova) {
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("Versão nova: ${nova.nome}")
+            .setMessage("Quer baixar e instalar agora? Leva poucos segundos.")
+            .setPositiveButton("Atualizar") { _, _ -> instalarAtualizacao(nova) }
+            .setNegativeButton("Depois", null)
+            .show()
+    }
+
+    // Baixa o APK da versão nova e abre o instalador do Android.
+    fun instalarAtualizacao(nova: Atualizacao.Nova) {
+        if (nova.apk.isEmpty()) {
+            abrirLink(nova.link)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            avisar("Ligue \"Permitir deste app\", volte e toque em Atualizar de novo.")
+            val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            startActivity(i)
+            return
+        }
+        val dialogo = AlertDialog.Builder(this)
+            .setTitle("Baixando ${nova.nome}")
+            .setMessage("0%")
+            .setCancelable(false)
+            .show()
+        Thread {
+            try {
+                val arquivo = Atualizacao.baixar(this, nova) { pct ->
+                    runOnUiThread { dialogo.setMessage("$pct%") }
+                }
+                runOnUiThread {
+                    dialogo.dismiss()
+                    abrirInstalador(arquivo)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    dialogo.dismiss()
+                    avisar("Não consegui baixar. Confira a internet e tente de novo.")
+                }
+            }
+        }.start()
+    }
+
+    private fun abrirInstalador(arquivo: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.arquivos", arquivo)
+            val i = Intent(Intent.ACTION_VIEW)
+            i.setDataAndType(uri, "application/vnd.android.package-archive")
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(i)
+        } catch (e: Exception) {
+            avisar("Não consegui abrir o instalador.")
+        }
     }
 }
