@@ -124,8 +124,15 @@ object IppCliente {
     }
 
     private fun enviar(host: String, porta: Int, caminho: String, corpo: ByteArray): IppResposta {
+        if (!Seguranca.ipDaRedeLocal(host)) {
+            throw IllegalArgumentException("so aceitamos impressora da rede de casa")
+        }
+        if (!Seguranca.portaValida(porta) || !Seguranca.caminhoValido(caminho)) {
+            throw IllegalArgumentException("endereco da impressora invalido")
+        }
         val conexao = URL("http://$host:$porta/$caminho").openConnection() as HttpURLConnection
         try {
+            conexao.instanceFollowRedirects = false
             conexao.requestMethod = "POST"
             conexao.doOutput = true
             conexao.connectTimeout = 6000
@@ -135,7 +142,7 @@ object IppCliente {
             conexao.outputStream.use { it.write(corpo) }
             val codigo = conexao.responseCode
             val fluxo = if (codigo in 200..299) conexao.inputStream else conexao.errorStream
-            val bytes = fluxo?.use { it.readBytes() } ?: ByteArray(0)
+            val bytes = fluxo?.use { Seguranca.lerComLimite(it) } ?: ByteArray(0)
             return interpretar(bytes)
         } finally {
             conexao.disconnect()

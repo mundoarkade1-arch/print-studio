@@ -1,5 +1,6 @@
 package com.meuapp.printstudio
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.net.nsd.NsdManager
@@ -14,9 +15,18 @@ class Rede(private val a: MainActivity) {
     private var nsd: NsdManager? = null
     private var descoberta: NsdManager.DiscoveryListener? = null
     private var achou = false
+    private var mostrando = false
+    private val recusados = HashSet<String>()
 
     fun conectar(ip: String) {
         val s = a.sessao
+        if (!Seguranca.ipDaRedeLocal(ip)) {
+            s.conectada = false
+            s.mensagem = "Esse número (IP) não é da rede da sua casa. " +
+                "Use um número que comece com 192.168, 10. ou 172.16 a 172.31."
+            a.atualizarSeAtualizavel()
+            return
+        }
         s.ip = ip
         s.conectada = false
         s.mensagem = "Conectando..."
@@ -109,6 +119,8 @@ class Rede(private val a: MainActivity) {
     fun procurar() {
         pararBusca()
         achou = false
+        mostrando = false
+        recusados.clear()
         val s = a.sessao
         s.mensagem = "Procurando a impressora no Wi-Fi..."
         a.atualizarSeAtualizavel()
@@ -165,17 +177,50 @@ class Rede(private val a: MainActivity) {
 
     private fun encontrou(info: NsdServiceInfo) {
         val endereco = info.host?.hostAddress ?: return
-        if (endereco.contains(":")) return
-        if (achou) return
-        achou = true
+        // Só aceita impressora com IP da rede de casa.
+        if (!Seguranca.ipDaRedeLocal(endereco)) return
         val rp = info.attributes["rp"]?.toString(Charsets.UTF_8)
+        val rpLimpo = rp?.trimStart('/') ?: ""
+        val porta = if (Seguranca.portaValida(info.port)) info.port else 631
+        val caminho = if (Seguranca.caminhoValido(rpLimpo)) rpLimpo else "ipp/print"
+        val nome = info.serviceName ?: "Impressora"
         a.runOnUiThread {
-            val s = a.sessao
-            s.porta = if (info.port > 0) info.port else 631
-            s.caminho = if (!rp.isNullOrEmpty()) rp.trimStart('/') else "ipp/print"
-            pararBusca()
-            conectar(endereco)
+            if (mostrando || recusados.contains(endereco) || descoberta == null) return@runOnUiThread
+            mostrando = true
+            achou = true
+            perguntar(nome, endereco, porta, caminho)
         }
+    }
+
+    // Antes de usar a impressora achada, pergunta se ela é mesmo a sua.
+    private fun perguntar(nome: String, ip: String, porta: Int, caminho: String) {
+        if (a.isFinishing || a.isDestroyed) {
+            mostrando = false
+            return
+        }
+        AlertDialog.Builder(a)
+            .setTitle("Achei uma impressora")
+            .setMessage("Nome: $nome\nNúmero (IP): $ip\n\nÉ a sua impressora?")
+            .setCancelable(false)
+            .setPositiveButton("Sim, usar") { _, _ ->
+                mostrando = false
+                val s = a.sessao
+                s.porta = porta
+                s.caminho = caminho
+                pararBusca()
+                conectar(ip)
+            }
+            .setNegativeButton("Não") { _, _ ->
+                mostrando = false
+                recusados.add(ip)
+                a.sessao.mensagem = if (descoberta != null) {
+                    "Tudo bem. Continuo procurando..."
+                } else {
+                    "Tudo bem. Toque em Procurar para tentar de novo, ou digite o IP."
+                }
+                a.atualizarSeAtualizavel()
+            }
+            .show()
     }
 
     fun pararBusca() {

@@ -92,8 +92,10 @@ class MainActivity : AppCompatActivity() {
         })
 
         val prefs = getSharedPreferences("print_studio", Context.MODE_PRIVATE)
-        sessao.porta = prefs.getInt("porta", 631)
-        sessao.caminho = prefs.getString("caminho", "ipp/print") ?: "ipp/print"
+        val portaSalva = prefs.getInt("porta", 631)
+        sessao.porta = if (Seguranca.portaValida(portaSalva)) portaSalva else 631
+        val caminhoSalvo = prefs.getString("caminho", "ipp/print") ?: "ipp/print"
+        sessao.caminho = if (Seguranca.caminhoValido(caminhoSalvo)) caminhoSalvo else "ipp/print"
         sessao.ip = prefs.getString("ip", "") ?: ""
 
         try {
