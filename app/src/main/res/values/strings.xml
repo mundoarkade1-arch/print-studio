@@ -1,12 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Print Studio</string>
-    <string name="titulo">Print Studio</string>
-    <string name="escolher_foto">Escolher foto</string>
-    <string name="imprimir">Imprimir</string>
-    <string name="sem_borda">Encher a folha (sem borda)</string>
-    <string name="dica_inicial">Toque em "Escolher foto" para começar.</string>
-    <string name="dica_foto">Foto pronta. Toque em "Imprimir".</string>
-    <string name="erro_foto">Não consegui abrir essa foto.</string>
-    <string name="sem_foto">Escolha uma foto primeiro.</string>
 </resources>
