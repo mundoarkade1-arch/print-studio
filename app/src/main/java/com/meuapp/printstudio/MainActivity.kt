@@ -1,6 +1,7 @@
 package com.meuapp.printstudio
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -14,6 +15,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -32,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     private val pilha = ArrayList<Pagina>()
     private lateinit var barraTitulo: TextView
     private lateinit var barraPasso: TextView
+    private lateinit var barraProgresso: ProgressBar
     private lateinit var botaoVoltar: View
     private lateinit var barra: LinearLayout
     private var avisouAtualizacao = false
@@ -67,9 +70,9 @@ class MainActivity : AppCompatActivity() {
         val bloco = LinearLayout(this)
         bloco.orientation = LinearLayout.VERTICAL
         barraTitulo = TextView(this)
-        barraTitulo.textSize = 24f
+        barraTitulo.textSize = 22f
         barraTitulo.setTextColor(Ui.TEXTO)
-        barraTitulo.setTypeface(null, Typeface.BOLD)
+        barraTitulo.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
         barraPasso = TextView(this)
         barraPasso.textSize = 14f
         barraPasso.setTextColor(Ui.SUBTEXTO)
@@ -81,7 +84,18 @@ class MainActivity : AppCompatActivity() {
 
         conteudo = FrameLayout(this)
 
+        barraProgresso = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        barraProgresso.progressTintList = ColorStateList.valueOf(Ui.PRIMARIA)
+        barraProgresso.progressBackgroundTintList = ColorStateList.valueOf(Ui.TRILHO)
+        barraProgresso.visibility = View.GONE
+        val lpProgresso = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            Ui.dp(this, 4)
+        )
+        lpProgresso.setMargins(Ui.dp(this, 20), 0, Ui.dp(this, 20), Ui.dp(this, 4))
+
         raiz.addView(barra)
+        raiz.addView(barraProgresso, lpProgresso)
         raiz.addView(conteudo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(raiz)
 
@@ -146,6 +160,16 @@ class MainActivity : AppCompatActivity() {
         barraPasso.text = p.passo
         barraPasso.visibility = if (p.passo.isEmpty()) View.GONE else View.VISIBLE
         botaoVoltar.visibility = if (pilha.size > 1) View.VISIBLE else View.GONE
+
+        // Barra de progresso dos passos ("Passo 2 de 4").
+        val achado = Regex("(\\d+)\\D+(\\d+)").find(p.passo)
+        if (achado != null && !p.semBarra) {
+            barraProgresso.max = achado.groupValues[2].toIntOrNull() ?: 1
+            barraProgresso.progress = achado.groupValues[1].toIntOrNull() ?: 0
+            barraProgresso.visibility = View.VISIBLE
+        } else {
+            barraProgresso.visibility = View.GONE
+        }
         conteudo.removeAllViews()
         val rolagem = ScrollView(this)
         rolagem.addView(p.criar())

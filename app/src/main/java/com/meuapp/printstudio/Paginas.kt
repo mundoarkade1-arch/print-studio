@@ -46,17 +46,17 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
 
         val grande = TextView(a)
         grande.text = "Minha impressora"
-        grande.textSize = 34f
+        grande.textSize = 30f
         grande.setTextColor(Ui.TEXTO)
-        grande.setTypeface(null, Typeface.BOLD)
-        grande.setPadding(0, Ui.dp(a, 12), 0, 0)
+        grande.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+        grande.setPadding(0, Ui.dp(a, 8), 0, 0)
         col.addView(grande)
 
         val nome = TextView(a)
         nome.text = if (s.conectada) s.nomeImpressora else "Nenhuma impressora conectada"
-        nome.textSize = 20f
-        nome.setTextColor(Ui.PRIMARIA)
-        nome.setPadding(0, Ui.dp(a, 2), 0, Ui.dp(a, 16))
+        nome.textSize = 17f
+        nome.setTextColor(if (s.conectada) Ui.PRIMARIA else Ui.SUBTEXTO)
+        nome.setPadding(0, Ui.dp(a, 2), 0, Ui.dp(a, 12))
         col.addView(nome)
 
         col.addView(cartaoTinta())
@@ -67,9 +67,9 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
             col.addView(bannerAtualizacao(nova))
         }
 
-        col.addView(Ui.espaco(a, 12))
+        col.addView(Ui.espaco(a, 8))
         col.addView(
-            Ui.cartaoAcao(a, R.drawable.ic_foto, "Imprimir fotos", "Ajuste as cores e imprima") {
+            Ui.cartaoAcao(a, R.drawable.ic_foto, "Imprimir fotos", "Ajuste as cores e imprima", true) {
                 a.comecarFoto()
             }
         )
@@ -83,21 +83,14 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
                 a.comecarDocumento()
             }
         )
-        col.addView(
-            Ui.cartaoAcao(a, R.drawable.ic_impressora, "Impressora e tinta", "Conectar, ver tinta e imprimir teste") {
-                a.ir(PaginaImpressora(a))
-            }
-        )
-        col.addView(
-            Ui.cartaoAcao(a, R.drawable.ic_historico, "Histórico", "Veja o que você já imprimiu") {
-                a.ir(PaginaHistorico(a))
-            }
-        )
-        col.addView(
-            Ui.cartaoAcao(a, R.drawable.ic_config, "Configurações", "Padrões de impressão e atualização") {
-                a.ir(PaginaConfiguracoes(a))
-            }
-        )
+
+        col.addView(Ui.espaco(a, 12))
+        col.addView(Ui.itemLista(a, "Impressora e tinta", "Conectar, ver tinta e imprimir teste") {
+            a.ir(PaginaImpressora(a))
+        })
+        col.addView(Ui.itemLista(a, "Histórico", "Veja o que você já imprimiu") {
+            a.ir(PaginaHistorico(a))
+        })
         col.addView(Ui.espaco(a, 24))
         return col
     }
@@ -128,7 +121,9 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
         cartao.orientation = LinearLayout.VERTICAL
         val p = Ui.dp(a, 20)
         cartao.setPadding(p, p, p, p)
-        cartao.background = Ui.arredondado(a, Ui.CARTAO_SUAVE, 28f)
+        val fundoTinta = Ui.arredondado(a, Ui.BRANCO, Ui.RAIO)
+        fundoTinta.setStroke(Ui.dp(a, 1), Ui.LINHA)
+        cartao.background = fundoTinta
 
         val fila = LinearLayout(a)
         fila.orientation = LinearLayout.HORIZONTAL
@@ -138,20 +133,17 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
             coluna.gravity = Gravity.CENTER_HORIZONTAL
             coluna.addView(
                 BarraTinta(a, t.cor, t.nivel),
-                LinearLayout.LayoutParams(Ui.dp(a, 30), Ui.dp(a, 96))
+                LinearLayout.LayoutParams(Ui.dp(a, 28), Ui.dp(a, 88))
             )
             val l = Ui.texto(a, letra(t.nome), 16f)
             l.gravity = Gravity.CENTER
             coluna.addView(l)
             if (temNiveis) {
-                coluna.addView(Ui.texto(a, "${t.nivel}%", 11f, Ui.SUBTEXTO))
+                val pct = Ui.texto(a, "${t.nivel}%", 13f, Ui.SUBTEXTO)
+                pct.gravity = Gravity.CENTER
+                coluna.addView(pct)
             }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            lp.marginEnd = Ui.dp(a, 14)
-            fila.addView(coluna, lp)
+            fila.addView(coluna, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         cartao.addView(fila)
         cartao.addView(
@@ -163,53 +155,66 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
             )
         )
 
-        cartao.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
+        val lpCartao = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        lpCartao.topMargin = Ui.dp(a, 8)
+        cartao.layoutParams = lpCartao
         return cartao
     }
 
     private fun pilulaEstado(): View {
         val s = a.sessao
-        val v = TextView(a)
-        v.text = when {
+        val conectando = s.mensagem == "Conectando..."
+        val texto = when {
             s.conectada -> "Conectada - ${s.situacao}"
-            s.mensagem == "Conectando..." -> "Conectando..."
-            else -> "Não conectada. Toque para conectar"
+            conectando -> "Conectando..."
+            else -> "Sem conexão. Toque para conectar"
         }
-        v.textSize = 16f
-        v.setTextColor(Ui.TEXTO)
-        v.setPadding(Ui.dp(a, 18), Ui.dp(a, 14), Ui.dp(a, 18), Ui.dp(a, 14))
-        val borda = GradientDrawable()
-        borda.cornerRadius = Ui.dp(a, 28).toFloat()
-        borda.setStroke(Ui.dp(a, 2), Ui.BORDA)
-        borda.setColor(Ui.BRANCO)
-        v.background = borda
-        v.setOnClickListener { a.ir(PaginaImpressora(a)) }
+        val corPonto = when {
+            s.conectada -> Ui.SUCESSO
+            conectando -> Ui.ALERTA
+            else -> Ui.SUBTEXTO
+        }
+        val linha = Ui.linha(a)
+        val ponto = View(a)
+        val bola = GradientDrawable()
+        bola.shape = GradientDrawable.OVAL
+        bola.setColor(corPonto)
+        ponto.background = bola
+        val lpPonto = LinearLayout.LayoutParams(Ui.dp(a, 10), Ui.dp(a, 10))
+        lpPonto.marginEnd = Ui.dp(a, 10)
+        linha.addView(ponto, lpPonto)
+        val t = TextView(a)
+        t.text = texto
+        t.textSize = 15f
+        t.setTextColor(Ui.TEXTO)
+        linha.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        linha.minimumHeight = Ui.dp(a, 48)
+        linha.setPadding(Ui.dp(a, 16), Ui.dp(a, 8), Ui.dp(a, 16), Ui.dp(a, 8))
+        val borda = Ui.arredondado(a, Ui.BRANCO, 24f)
+        borda.setStroke(Ui.dp(a, 1), Ui.LINHA)
+        linha.background = borda
+        linha.setOnClickListener { a.ir(PaginaImpressora(a)) }
         val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
         lp.topMargin = Ui.dp(a, 12)
-        v.layoutParams = lp
-        return v
+        linha.layoutParams = lp
+        return linha
     }
 
     private fun bannerAtualizacao(nova: Atualizacao.Nova): View {
         val caixa = LinearLayout(a)
         caixa.orientation = LinearLayout.VERTICAL
-        val p = Ui.dp(a, 24)
+        val p = Ui.dp(a, 20)
         caixa.setPadding(p, p, p, p)
-        val fundo = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Ui.PRIMARIA, Ui.PRIMARIA, Color.parseColor("#88D4DC"))
-        )
-        fundo.cornerRadius = Ui.dp(a, 28).toFloat()
-        caixa.background = fundo
+        caixa.background = Ui.arredondado(a, Ui.PRIMARIA, Ui.RAIO)
 
-        val t = Ui.texto(a, "Versão nova do app", 22f, Color.WHITE)
-        t.setTypeface(null, Typeface.BOLD)
+        val t = Ui.texto(a, "Versão nova do app", 20f, Color.WHITE)
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         caixa.addView(t)
         caixa.addView(
             Ui.texto(a, "A versão ${nova.nome} já está pronta. Atualize para ter as melhorias.", 16f, Color.WHITE)
@@ -229,6 +234,17 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
     }
 }
 
+// Uma frase curta para ajudar a escolher o papel.
+private fun descricaoPapel(p: Papel): String = when (p.media) {
+    "na_index-4x6_4x6in" -> "Foto padrão"
+    "na_5x7_5x7in" -> "Foto maior"
+    "iso_a6_105x148mm" -> "Cartão postal"
+    "iso_a5_148x210mm" -> "Meia folha A4"
+    "iso_a4_210x297mm" -> "Folha comum, 21 x 29,7 cm"
+    "na_letter_8.5x11in" -> "Tamanho carta, 21,6 x 27,9 cm"
+    else -> ""
+}
+
 // ---------------------------------------------------------------
 // Foto: escolher o papel
 // ---------------------------------------------------------------
@@ -241,7 +257,7 @@ class PaginaPapel(a: MainActivity) : Pagina(a) {
         val col = Ui.coluna(a)
         col.addView(Ui.texto(a, "Em qual papel você vai imprimir esta foto?"))
         for (p in Catalogo.papeis) {
-            col.addView(Ui.botaoGrande(a, p.nome) {
+            col.addView(Ui.itemLista(a, p.nome, descricaoPapel(p)) {
                 t.papel = p
                 t.ox = 0.5f
                 t.oy = 0.5f
@@ -263,9 +279,11 @@ class PaginaTamanhoQuadro(a: MainActivity) : Pagina(a) {
         val t = a.sessao.trabalho
         val col = Ui.coluna(a)
         col.addView(Ui.texto(a, "Qual o tamanho do quadro (da foto, sem a moldura)?"))
-        col.addView(
+        val gMarcas = Ui.grupo(a)
+        gMarcas.addView(
             Ui.chave(a, "Marcas de corte nos cantos", t.marcas) { t.marcas = it }
         )
+        col.addView(gMarcas)
         col.addView(
             Ui.texto(
                 a,
@@ -275,7 +293,12 @@ class PaginaTamanhoQuadro(a: MainActivity) : Pagina(a) {
             )
         )
         for (q in Catalogo.quadros) {
-            col.addView(Ui.botaoGrande(a, q.nome) {
+            val sub = if (q.papelDireto != null) {
+                "Sai direto no papel"
+            } else {
+                "Sai numa folha A4, para você cortar"
+            }
+            col.addView(Ui.itemLista(a, q.nome, sub) {
                 t.quadro = q
                 t.ox = 0.5f
                 t.oy = 0.5f
@@ -308,6 +331,8 @@ class PaginaEditor(a: MainActivity) : Pagina(a) {
 
         val img = ImageView(a)
         img.scaleType = ImageView.ScaleType.FIT_CENTER
+        img.background = Ui.arredondado(a, Ui.CARTAO_SUAVE, 16f)
+        img.contentDescription = "Prévia da foto"
         img.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             Ui.dp(a, 340)
@@ -351,37 +376,43 @@ class PaginaEditor(a: MainActivity) : Pagina(a) {
         col.addView(rolagem)
 
         col.addView(Ui.secao(a, "Cor e luz"))
-        col.addView(Ui.deslizante(a, "Brilho", -100, 100, aj.brilho) {
+        val gCor = Ui.grupo(a)
+        gCor.addView(Ui.deslizante(a, "Brilho", -100, 100, aj.brilho) {
             aj.brilho = it
             atualizarPrevia()
         })
-        col.addView(Ui.deslizante(a, "Contraste", -100, 100, aj.contraste) {
+        gCor.addView(Ui.deslizante(a, "Contraste", -100, 100, aj.contraste) {
             aj.contraste = it
             atualizarPrevia()
         })
-        col.addView(Ui.deslizante(a, "Saturação (força da cor)", -100, 100, aj.saturacao) {
+        gCor.addView(Ui.deslizante(a, "Saturação (força da cor)", -100, 100, aj.saturacao) {
             aj.saturacao = it
             atualizarPrevia()
         })
-        col.addView(Ui.deslizante(a, "Temperatura (frio ... quente)", -100, 100, aj.temperatura) {
+        gCor.addView(Ui.deslizante(a, "Temperatura (frio ... quente)", -100, 100, aj.temperatura) {
             aj.temperatura = it
             atualizarPrevia()
         })
+
+        col.addView(gCor)
 
         col.addView(Ui.secao(a, "Enquadramento"))
         col.addView(
             Ui.texto(a, "Se a foto não tem o mesmo formato do papel, uma parte é cortada. Escolha qual parte fica.", 14f)
         )
-        col.addView(Ui.deslizante(a, "Mover para os lados", 0, 100, (t.ox * 100).toInt()) {
+        val gEnq = Ui.grupo(a)
+        gEnq.addView(Ui.deslizante(a, "Mover para os lados", 0, 100, (t.ox * 100).toInt()) {
             t.ox = it / 100f
             atualizarPrevia()
         })
-        col.addView(Ui.deslizante(a, "Mover para cima ou para baixo", 0, 100, (t.oy * 100).toInt()) {
+        gEnq.addView(Ui.deslizante(a, "Mover para cima ou para baixo", 0, 100, (t.oy * 100).toInt()) {
             t.oy = it / 100f
             atualizarPrevia()
         })
 
-        col.addView(Ui.botao(a, "Zerar cores") {
+        col.addView(gEnq)
+        col.addView(Ui.espaco(a, 8))
+        col.addView(Ui.botaoSecundario(a, "Zerar cores") {
             aj.zerarCores()
             a.mostrarTopo()
         })
@@ -417,11 +448,11 @@ class PaginaOpcoes(a: MainActivity) : Pagina(a) {
             if (t.docPdf && t.docPaginas > 1) {
                 col.addView(Ui.secao(a, "Quais páginas?"))
                 val linha = Ui.linha(a)
-                val de = EditText(a)
+                val de = Ui.campo(a, "De")
                 de.inputType = InputType.TYPE_CLASS_NUMBER
                 de.setText(t.de.toString())
                 de.hint = "De"
-                val ate = EditText(a)
+                val ate = Ui.campo(a, "Até")
                 ate.inputType = InputType.TYPE_CLASS_NUMBER
                 ate.setText(t.ate.toString())
                 ate.hint = "Até"
@@ -442,25 +473,28 @@ class PaginaOpcoes(a: MainActivity) : Pagina(a) {
             col.addView(Ui.texto(a, "${t.descricao()} - folha ${t.papelDaFolha().nome}"))
         }
 
+        val gOpc = Ui.grupo(a)
         val tipos = s.tipos
         val indiceTipo = tipos.indexOfFirst { it.chave == t.tipo?.chave }.coerceAtLeast(0)
-        col.addView(Ui.seletor(a, "Tipo de papel", tipos, indiceTipo) { t.tipo = it })
+        gOpc.addView(Ui.seletor(a, "Tipo de papel", tipos, indiceTipo) { t.tipo = it })
 
         val qualidades = Catalogo.qualidades
         val indiceQualidade = qualidades.indexOfFirst { it.valor == t.qualidade }.coerceAtLeast(0)
-        col.addView(Ui.seletor(a, "Qualidade", qualidades, indiceQualidade) { t.qualidade = it.valor })
+        gOpc.addView(Ui.seletor(a, "Qualidade", qualidades, indiceQualidade) { t.qualidade = it.valor })
 
         val cores = listOf("Colorido", "Preto e branco")
-        col.addView(
+        gOpc.addView(
             Ui.seletor(a, "Cor", cores, if (t.colorido) 0 else 1) { t.colorido = (it == "Colorido") }
         )
 
         if (t.modo != "doc" && !t.usaFolhaComMarcas()) {
-            col.addView(Ui.chave(a, "Sem borda (encher a folha)", t.semBorda) { t.semBorda = it })
+            gOpc.addView(Ui.chave(a, "Sem borda (encher a folha)", t.semBorda) { t.semBorda = it })
         }
 
-        col.addView(Ui.espaco(a, 8))
-        col.addView(Ui.contador(a, "Cópias", t.copias, 1, 99) { t.copias = it })
+        gOpc.addView(Ui.espaco(a, 8))
+        gOpc.addView(Ui.contador(a, "Cópias", t.copias, 1, 99) { t.copias = it })
+        col.addView(gOpc)
+        col.addView(Ui.espaco(a, 12))
 
         col.addView(Ui.botaoGrande(a, "Continuar") {
             if (t.modo == "doc") {
@@ -489,9 +523,10 @@ class PaginaImprimir(a: MainActivity) : Pagina(a) {
         val col = Ui.coluna(a)
 
         col.addView(Ui.secao(a, "Resumo"))
-        col.addView(Ui.texto(a, t.descricao()))
-        col.addView(Ui.texto(a, "Papel: ${t.papelDaFolha().nome} - ${t.tipo?.nome ?: "Automático"}"))
-        col.addView(
+        val resumo = Ui.grupo(a)
+        resumo.addView(Ui.texto(a, t.descricao()))
+        resumo.addView(Ui.texto(a, "Papel: ${t.papelDaFolha().nome} - ${t.tipo?.nome ?: "Automático"}"))
+        resumo.addView(
             Ui.texto(
                 a,
                 "Qualidade: ${Catalogo.qualidades.firstOrNull { it.valor == t.qualidade }?.nome ?: ""}" +
@@ -499,12 +534,14 @@ class PaginaImprimir(a: MainActivity) : Pagina(a) {
             )
         )
         if (t.modo != "doc" && !t.usaFolhaComMarcas()) {
-            col.addView(Ui.texto(a, if (t.semBorda) "Sem borda" else "Com borda"))
+            resumo.addView(Ui.texto(a, if (t.semBorda) "Sem borda" else "Com borda"))
         }
         if (t.modo == "doc") {
-            col.addView(Ui.texto(a, "Páginas ${t.de} a ${t.ate}"))
+            resumo.addView(Ui.texto(a, "Páginas ${t.de} a ${t.ate}"))
         }
-        col.addView(Ui.texto(a, "Cópias: ${t.copias}"))
+        resumo.addView(Ui.texto(a, "Cópias: ${t.copias}"))
+
+        col.addView(resumo)
 
         val resultado = Ui.texto(a, "", 16f)
 
@@ -522,7 +559,7 @@ class PaginaImprimir(a: MainActivity) : Pagina(a) {
         }
         col.addView(botao)
         col.addView(resultado)
-        col.addView(Ui.botao(a, "Voltar ao início") { a.inicio() })
+        col.addView(Ui.botaoSecundario(a, "Voltar ao início") { a.inicio() })
         return col
     }
 
@@ -634,15 +671,14 @@ class PaginaImpressora(a: MainActivity) : Pagina(a) {
 
         col.addView(Ui.texto(a, s.mensagem, 16f))
 
-        val campo = EditText(a)
-        campo.hint = "Número da impressora na rede (IP)"
+        val campo = Ui.campo(a, "Número da impressora na rede (IP)")
         campo.inputType = InputType.TYPE_CLASS_TEXT
         campo.setText(s.ip)
         col.addView(campo)
 
         val linha = Ui.linha(a)
         linha.addView(Ui.botaoPequeno(a, "Procurar", true) { a.rede.procurar() })
-        linha.addView(Ui.botaoPequeno(a, "Conectar", true) {
+        linha.addView(Ui.botaoPequenoCheio(a, "Conectar", true) {
             val ip = campo.text.toString().trim()
             if (ip.isEmpty()) {
                 a.avisar("Toque em Procurar ou digite o IP.")
@@ -660,19 +696,21 @@ class PaginaImpressora(a: MainActivity) : Pagina(a) {
             if (s.tintas.isEmpty()) {
                 col.addView(Ui.texto(a, "A impressora não informou o nível de tinta."))
             } else {
+                val gTinta = Ui.grupo(a)
                 for (tinta in s.tintas) {
-                    col.addView(Ui.texto(a, "${tinta.nome}: ${tinta.nivel}%", 15f))
+                    gTinta.addView(Ui.texto(a, "${tinta.nome}: ${tinta.nivel}%", 15f))
                     val barra = ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal)
                     barra.max = 100
                     barra.progress = tinta.nivel
                     barra.progressTintList = ColorStateList.valueOf(tinta.cor)
-                    col.addView(barra)
+                    gTinta.addView(barra)
                 }
+                col.addView(gTinta)
             }
 
             col.addView(Ui.secao(a, "Teste"))
             col.addView(Ui.texto(a, "Imprime uma folha A4 com cores e linhas finas para ver se o jato está bom.", 14f))
-            col.addView(Ui.botao(a, "Imprimir página de teste") { a.imprimirTeste() })
+            col.addView(Ui.botaoSecundario(a, "Imprimir página de teste") { a.imprimirTeste() })
         }
 
         col.addView(Ui.secao(a, "Aplicativo"))
@@ -692,12 +730,16 @@ class PaginaHistorico(a: MainActivity) : Pagina(a) {
         val col = Ui.coluna(a)
         val itens = Historico.listar(a)
         if (itens.isEmpty()) {
-            col.addView(Ui.texto(a, "Ainda não há nada impresso."))
+            col.addView(Ui.texto(a, "Ainda não há nada impresso.", 18f))
+            col.addView(Ui.texto(a, "Quando você imprimir uma foto ou um documento, ele aparece aqui.", 14f))
         } else {
             for (i in itens) {
-                col.addView(Ui.texto(a, i, 15f))
+                val g = Ui.grupo(a)
+                g.addView(Ui.texto(a, i, 15f))
+                col.addView(g)
             }
-            col.addView(Ui.botao(a, "Limpar histórico") {
+            col.addView(Ui.espaco(a, 12))
+            col.addView(Ui.botaoSecundario(a, "Limpar histórico") {
                 Historico.limpar(a)
                 a.mostrarTopo()
             })
@@ -720,57 +762,76 @@ class PaginaConfiguracoes(a: MainActivity) : Pagina(a) {
         col.addView(Ui.secao(a, "Impressão padrão"))
         col.addView(Ui.texto(a, "Valem sempre que você começa uma foto ou quadro novo.", 14f, Ui.SUBTEXTO))
 
+        val g1 = Ui.grupo(a)
         val qualidades = Catalogo.qualidades
         val indiceQualidade = qualidades.indexOfFirst { it.valor == Config.qualidade(a) }.coerceAtLeast(0)
-        col.addView(Ui.seletor(a, "Qualidade", qualidades, indiceQualidade) {
+        g1.addView(Ui.seletor(a, "Qualidade", qualidades, indiceQualidade) {
             Config.definirQualidade(a, it.valor)
         })
 
         val cores = listOf("Colorido", "Preto e branco")
-        col.addView(Ui.seletor(a, "Cor", cores, if (Config.colorido(a)) 0 else 1) {
+        g1.addView(Ui.seletor(a, "Cor", cores, if (Config.colorido(a)) 0 else 1) {
             Config.definirColorido(a, it == "Colorido")
         })
 
-        col.addView(Ui.chave(a, "Sem borda (encher a folha)", Config.semBorda(a)) {
+        g1.addView(Ui.chave(a, "Sem borda (encher a folha)", Config.semBorda(a)) {
             Config.definirSemBorda(a, it)
         })
-        col.addView(Ui.contador(a, "Cópias", Config.copias(a), 1, 99) {
+        g1.addView(Ui.contador(a, "Cópias", Config.copias(a), 1, 99) {
             Config.definirCopias(a, it)
         })
 
+        col.addView(g1)
+
         col.addView(Ui.secao(a, "Atualização do app"))
-        col.addView(Ui.chave(a, "Avisar quando sair versão nova", Config.avisarAtualizacao(a)) {
+
+        val g2 = Ui.grupo(a)
+        g2.addView(Ui.chave(a, "Avisar quando sair versão nova", Config.avisarAtualizacao(a)) {
             Config.definirAvisarAtualizacao(a, it)
         })
-        col.addView(Ui.texto(a, "Versão instalada: ${s.versaoNome}", 15f))
+        g2.addView(Ui.texto(a, "Versão instalada: ${s.versaoNome}", 15f))
         val nova = s.atualizacao
         if (nova != null && nova.numero > s.versaoAtual) {
-            col.addView(Ui.texto(a, "Versão nova pronta: ${nova.nome}", 15f, Ui.PRIMARIA))
-            col.addView(Ui.botao(a, "Atualizar agora") { a.instalarAtualizacao(nova) })
+            g2.addView(Ui.texto(a, "Versão nova pronta: ${nova.nome}", 15f, Ui.PRIMARIA))
+            g2.addView(Ui.botao(a, "Atualizar agora") { a.instalarAtualizacao(nova) })
         }
-        col.addView(Ui.botao(a, "Procurar atualização") { a.procurarAtualizacao(true) })
+        g2.addView(Ui.botaoSecundario(a, "Procurar atualização") { a.procurarAtualizacao(true) })
+
+        col.addView(g2)
 
         col.addView(Ui.secao(a, "Impressora"))
-        col.addView(
+
+        val g3 = Ui.grupo(a)
+        g3.addView(
             Ui.texto(
                 a,
                 if (s.ip.isEmpty()) "Nenhuma impressora salva." else "Impressora salva: ${s.ip}",
                 15f
             )
         )
-        col.addView(Ui.botao(a, "Procurar ou trocar impressora") { a.ir(PaginaImpressora(a)) })
+        g3.addView(Ui.botaoSecundario(a, "Procurar ou trocar impressora") { a.ir(PaginaImpressora(a)) })
         if (s.ip.isNotEmpty()) {
-            col.addView(Ui.botao(a, "Esquecer impressora") { a.esquecerImpressora() })
+            g3.addView(Ui.botaoSecundario(a, "Esquecer impressora") { a.esquecerImpressora() })
         }
 
+        col.addView(g3)
+
         col.addView(Ui.secao(a, "Dados"))
-        col.addView(Ui.botao(a, "Limpar histórico") {
+
+        val g4 = Ui.grupo(a)
+        g4.addView(Ui.botaoSecundario(a, "Limpar histórico") {
             Historico.limpar(a)
             a.avisar("Histórico limpo.")
         })
 
+        col.addView(g4)
+
         col.addView(Ui.secao(a, "Sobre"))
-        col.addView(Ui.texto(a, "Print Studio ${s.versaoNome}", 15f))
+
+        val g5 = Ui.grupo(a)
+        g5.addView(Ui.texto(a, "Print Studio ${s.versaoNome}", 15f))
+        col.addView(g5)
+
         col.addView(Ui.espaco(a, 24))
         return col
     }
