@@ -43,7 +43,12 @@ jobs:
         run: gradle assembleRelease --no-daemon
 
       - name: Mostrar o SHA-1 da assinatura
-        run: keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E "SHA1|Owner"
+        continue-on-error: true
+        run: |
+          APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner 2>/dev/null | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-1" || true
+          fi
 
       - name: Publicar o APK
         env:
