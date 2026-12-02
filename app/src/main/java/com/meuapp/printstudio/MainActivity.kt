@@ -1,6 +1,7 @@
 package com.meuapp.printstudio
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -10,6 +11,7 @@ import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -19,6 +21,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.PackageInfoCompat
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.io.ByteArrayOutputStream
 
@@ -136,6 +139,7 @@ class MainActivity : AppCompatActivity() {
         botaoImprimir.setOnClickListener { imprimir() }
 
         if (guardado.isNotEmpty()) conectar()
+        verificarAtualizacao()
     }
 
     override fun onDestroy() {
@@ -147,6 +151,35 @@ class MainActivity : AppCompatActivity() {
         val a = ArrayAdapter(this, android.R.layout.simple_spinner_item, lista)
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         return a
+    }
+
+    // ---------- Atualização do app ----------
+
+    private fun verificarAtualizacao() {
+        val atual = try {
+            PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt()
+        } catch (e: Exception) {
+            return
+        }
+        Thread {
+            try {
+                val nova = Atualizacao.verificar()
+                if (nova != null && nova.numero > atual) {
+                    runOnUiThread { mostrarAtualizacao(nova) }
+                }
+            } catch (e: Exception) {
+                // sem internet ou sem resposta: segue sem avisar
+            }
+        }.start()
+    }
+
+    private fun mostrarAtualizacao(nova: Atualizacao.Nova) {
+        findViewById<TextView>(R.id.texto_atualizacao).text =
+            "Tem versão nova do app: ${nova.nome}"
+        findViewById<Button>(R.id.botao_atualizar).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(nova.link)))
+        }
+        findViewById<View>(R.id.caixa_atualizacao).visibility = View.VISIBLE
     }
 
     // ---------- Achar a impressora na rede ----------
