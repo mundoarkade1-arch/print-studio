@@ -17,19 +17,15 @@ android {
 
     signingConfigs {
         create("release") {
-            val arquivoSecreto = System.getenv("CHAVE_ARQUIVO")
-            val senhaSecreta = System.getenv("CHAVE_SENHA")
-            if (!arquivoSecreto.isNullOrEmpty() && !senhaSecreta.isNullOrEmpty()) {
-                storeFile = file(arquivoSecreto)
-                storePassword = senhaSecreta
-                keyAlias = System.getenv("CHAVE_APELIDO") ?: "printstudio"
-                keyPassword = System.getenv("CHAVE_SENHA_CHAVE") ?: senhaSecreta
-            } else {
-                storeFile = file("print-studio.jks")
-                storePassword = "printstudio"
-                keyAlias = "printstudio"
-                keyPassword = "printstudio"
+            val arquivo = System.getenv("CHAVE_ARQUIVO")
+            val senha = System.getenv("CHAVE_SENHA")
+            if (arquivo.isNullOrEmpty() || senha.isNullOrEmpty()) {
+                throw GradleException("Faltam os Secrets da chave: CHAVE_BASE64 e CHAVE_SENHA.")
             }
+            storeFile = file(arquivo)
+            storePassword = senha
+            keyAlias = System.getenv("CHAVE_APELIDO") ?: "printstudio"
+            keyPassword = senha
         }
     }
 

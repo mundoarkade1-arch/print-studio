@@ -20,6 +20,10 @@ object Atualizacao {
     private const val ENDERECO =
         "https://api.github.com/repos/mundoarkade1-arch/print-studio/releases/latest"
 
+    // Só baixamos APK que venha das versões deste repositório.
+    private const val ORIGEM_APK =
+        "https://github.com/mundoarkade1-arch/print-studio/releases/download/"
+
     fun verificar(): Nova? {
         val conexao = URL(ENDERECO).openConnection() as HttpURLConnection
         try {
@@ -55,6 +59,9 @@ object Atualizacao {
 
     // Baixa o APK para a pasta temporária do app. Avisa o progresso de 0 a 100.
     fun baixar(c: Context, nova: Nova, progresso: (Int) -> Unit): File {
+        if (!nova.apk.startsWith(ORIGEM_APK)) {
+            throw IllegalStateException("endereco de download nao confiavel")
+        }
         val pasta = File(c.cacheDir, "atualizacoes")
         pasta.mkdirs()
         pasta.listFiles()?.forEach { it.delete() }
