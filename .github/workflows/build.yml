@@ -25,8 +25,25 @@ jobs:
         with:
           gradle-version: 8.7
 
+      - name: Preparar a chave dos Secrets
+        env:
+          CHAVE_BASE64: ${{ secrets.CHAVE_BASE64 }}
+          SENHA_DA_CHAVE: ${{ secrets.CHAVE_SENHA }}
+        run: |
+          if [ -n "$CHAVE_BASE64" ] && [ -n "$SENHA_DA_CHAVE" ]; then
+            echo "$CHAVE_BASE64" | base64 -d > "$RUNNER_TEMP/chave.jks"
+            echo "CHAVE_ARQUIVO=$RUNNER_TEMP/chave.jks" >> "$GITHUB_ENV"
+            echo "CHAVE_SENHA=$SENHA_DA_CHAVE" >> "$GITHUB_ENV"
+            echo "Usando a chave dos Secrets."
+          else
+            echo "Secrets vazios. Usando a chave do projeto."
+          fi
+
       - name: Montar o APK
         run: gradle assembleRelease --no-daemon
+
+      - name: Mostrar o SHA-1 da assinatura
+        run: keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E "SHA1|Owner"
 
       - name: Publicar o APK
         env:
