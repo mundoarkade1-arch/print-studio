@@ -2,425 +2,304 @@ package com.meuapp.printstudio
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
+import android.graphics.Typeface
 import android.net.Uri
-import android.net.nsd.NsdManager
-import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
+import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.Spinner
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.PackageInfoCompat
-import com.google.android.material.switchmaterial.SwitchMaterial
-import java.io.ByteArrayOutputStream
-
-private class Papel(val nome: String, val media: String, val largura: Int, val altura: Int) {
-    override fun toString() = nome
-}
-
-private class Tipo(val nome: String, val chave: String?) {
-    override fun toString() = nome
-}
-
-private class Qualidade(val nome: String, val valor: Int) {
-    override fun toString() = nome
-}
 
 class MainActivity : AppCompatActivity() {
 
-    private val papeis = listOf(
-        Papel("10x15 cm (foto)", "na_index-4x6_4x6in", 10160, 15240),
-        Papel("13x18 cm (foto)", "na_5x7_5x7in", 12700, 17780),
-        Papel("A6", "iso_a6_105x148mm", 10500, 14800),
-        Papel("A5", "iso_a5_148x210mm", 14800, 21000),
-        Papel("A4", "iso_a4_210x297mm", 21000, 29700),
-        Papel("Carta", "na_letter_8.5x11in", 21590, 27940)
-    )
+    val sessao = Sessao()
+    lateinit var rede: Rede
 
-    private val nomesDeTipo = mapOf(
-        "stationery" to "Papel comum",
-        "stationery-inkjet" to "Papel comum (jato de tinta)",
-        "stationery-coated" to "Papel revestido",
-        "stationery-heavyweight" to "Papel grosso",
-        "photographic" to "Papel foto",
-        "photographic-glossy" to "Foto brilhante",
-        "photographic-matte" to "Foto fosco",
-        "photographic-semi-gloss" to "Foto semibrilho",
-        "cardstock" to "Cartão",
-        "envelope" to "Envelope",
-        "labels" to "Etiqueta",
-        "transparency" to "Transparência",
-        "auto" to "Automático"
-    )
+    private val pilha = ArrayList<Pagina>()
+    private lateinit var barraTitulo: TextView
+    private lateinit var barraPasso: TextView
+    private lateinit var botaoVoltar: TextView
+    private lateinit var conteudo: FrameLayout
 
-    private val tiposPadrao = listOf(
-        Tipo("Automático (a impressora decide)", null),
-        Tipo("Papel comum", "stationery"),
-        Tipo("Foto brilhante", "photographic-glossy"),
-        Tipo("Foto fosco", "photographic-matte")
-    )
+    private var aoEscolher: ((Uri) -> Unit)? = null
 
-    private val qualidades = listOf(
-        Qualidade("Rascunho", 3),
-        Qualidade("Normal", 4),
-        Qualidade("Alta", 5)
-    )
-
-    private val handler = Handler(Looper.getMainLooper())
-
-    private var foto: Bitmap? = null
-    private var conectada = false
-    private var porta = 631
-    private var caminho = "ipp/print"
-
-    private var nsd: NsdManager? = null
-    private var descoberta: NsdManager.DiscoveryListener? = null
-    private var achouAlgo = false
-
-    private lateinit var campoIp: EditText
-    private lateinit var textoEstado: TextView
-    private lateinit var textoInfo: TextView
-    private lateinit var textoResultado: TextView
-    private lateinit var spPapel: Spinner
-    private lateinit var spTipo: Spinner
-    private lateinit var spQualidade: Spinner
-    private lateinit var spCor: Spinner
-    private lateinit var chaveSemBorda: SwitchMaterial
-    private lateinit var campoCopias: EditText
-    private lateinit var botaoImprimir: Button
-
-    private val escolherFoto =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri != null) abrirFoto(uri)
+    private val seletorDeArquivo =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            val depois = aoEscolher
+            aoEscolher = null
+            if (uri != null && depois != null) depois(uri)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        rede = Rede(this)
 
-        campoIp = findViewById(R.id.campo_ip)
-        textoEstado = findViewById(R.id.texto_estado)
-        textoInfo = findViewById(R.id.texto_info)
-        textoResultado = findViewById(R.id.texto_resultado)
-        spPapel = findViewById(R.id.spinner_papel)
-        spTipo = findViewById(R.id.spinner_tipo)
-        spQualidade = findViewById(R.id.spinner_qualidade)
-        spCor = findViewById(R.id.spinner_cor)
-        chaveSemBorda = findViewById(R.id.chave_sem_borda)
-        campoCopias = findViewById(R.id.campo_copias)
-        botaoImprimir = findViewById(R.id.botao_imprimir)
+        val raiz = LinearLayout(this)
+        raiz.orientation = LinearLayout.VERTICAL
 
-        spPapel.adapter = adaptador(papeis)
-        spTipo.adapter = adaptador(tiposPadrao)
-        spQualidade.adapter = adaptador(qualidades)
-        spQualidade.setSelection(2)
-        spCor.adapter = adaptador(listOf("Colorido", "Preto e branco"))
+        val barra = LinearLayout(this)
+        barra.orientation = LinearLayout.HORIZONTAL
+        barra.gravity = Gravity.CENTER_VERTICAL
+        barra.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8))
 
-        val guardado = getSharedPreferences("print_studio", Context.MODE_PRIVATE)
-            .getString("ip", "") ?: ""
-        campoIp.setText(guardado)
+        botaoVoltar = TextView(this)
+        botaoVoltar.text = "←"
+        botaoVoltar.textSize = 28f
+        botaoVoltar.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0)
+        botaoVoltar.setOnClickListener { voltar() }
 
-        findViewById<Button>(R.id.botao_procurar).setOnClickListener { procurar() }
-        findViewById<Button>(R.id.botao_conectar).setOnClickListener { conectar() }
-        findViewById<Button>(R.id.botao_escolher).setOnClickListener {
-            escolherFoto.launch("image/*")
+        val bloco = LinearLayout(this)
+        bloco.orientation = LinearLayout.VERTICAL
+        barraTitulo = TextView(this)
+        barraTitulo.textSize = 20f
+        barraTitulo.setTypeface(null, Typeface.BOLD)
+        barraPasso = TextView(this)
+        barraPasso.textSize = 13f
+        bloco.addView(barraTitulo)
+        bloco.addView(barraPasso)
+
+        barra.addView(botaoVoltar)
+        barra.addView(bloco, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        conteudo = FrameLayout(this)
+
+        raiz.addView(barra)
+        raiz.addView(conteudo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(raiz)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                voltar()
+            }
+        })
+
+        val prefs = getSharedPreferences("print_studio", Context.MODE_PRIVATE)
+        sessao.porta = prefs.getInt("porta", 631)
+        sessao.caminho = prefs.getString("caminho", "ipp/print") ?: "ipp/print"
+        sessao.ip = prefs.getString("ip", "") ?: ""
+
+        try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            sessao.versaoAtual = PackageInfoCompat.getLongVersionCode(info).toInt()
+            sessao.versaoNome = info.versionName ?: ""
+        } catch (e: Exception) {
+            sessao.versaoNome = ""
         }
-        botaoImprimir.setOnClickListener { imprimir() }
 
-        if (guardado.isNotEmpty()) conectar()
-        verificarAtualizacao()
+        pilha.add(PaginaInicio(this))
+        mostrarTopo()
+
+        if (sessao.ip.isNotEmpty()) rede.conectar(sessao.ip)
+        procurarAtualizacao(false)
     }
 
     override fun onDestroy() {
-        pararBusca()
+        rede.pararBusca()
         super.onDestroy()
     }
 
-    private fun <T> adaptador(lista: List<T>): ArrayAdapter<T> {
-        val a = ArrayAdapter(this, android.R.layout.simple_spinner_item, lista)
-        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        return a
+    // ---------- Trocar de página ----------
+
+    fun ir(p: Pagina) {
+        pilha.add(p)
+        mostrarTopo()
+    }
+
+    fun voltar() {
+        if (pilha.size > 1) {
+            pilha.removeAt(pilha.size - 1)
+            mostrarTopo()
+        } else {
+            finish()
+        }
+    }
+
+    fun inicio() {
+        while (pilha.size > 1) pilha.removeAt(pilha.size - 1)
+        mostrarTopo()
+    }
+
+    fun mostrarTopo() {
+        val p = pilha.lastOrNull() ?: return
+        barraTitulo.text = p.titulo
+        barraPasso.text = p.passo
+        barraPasso.visibility = if (p.passo.isEmpty()) View.GONE else View.VISIBLE
+        botaoVoltar.visibility = if (pilha.size > 1) View.VISIBLE else View.GONE
+        conteudo.removeAllViews()
+        val rolagem = ScrollView(this)
+        rolagem.addView(p.criar())
+        conteudo.addView(rolagem)
+    }
+
+    fun atualizarSeAtualizavel() {
+        val p = pilha.lastOrNull() ?: return
+        if (p.atualizavel) mostrarTopo()
+    }
+
+    // ---------- Pequenas ajudas ----------
+
+    fun avisar(texto: String) {
+        Toast.makeText(this, texto, Toast.LENGTH_LONG).show()
+    }
+
+    fun abrirLink(link: String) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+    }
+
+    private fun escolher(tipos: Array<String>, depois: (Uri) -> Unit) {
+        aoEscolher = depois
+        seletorDeArquivo.launch(tipos)
+    }
+
+    // ---------- Começar um trabalho ----------
+
+    fun comecarFoto() {
+        sessao.trabalho = Trabalho("foto")
+        escolher(arrayOf("image/*")) { uri ->
+            carregarImagem(uri) { ir(PaginaPapel(this)) }
+        }
+    }
+
+    fun comecarQuadro() {
+        sessao.trabalho = Trabalho("quadro")
+        escolher(arrayOf("image/*")) { uri ->
+            carregarImagem(uri) { ir(PaginaTamanhoQuadro(this)) }
+        }
+    }
+
+    fun comecarDocumento() {
+        escolher(arrayOf("application/pdf", "image/*")) { uri -> abrirDocumento(uri) }
+    }
+
+    private fun carregarImagem(uri: Uri, depois: () -> Unit) {
+        avisar("Abrindo a foto...")
+        val trabalho = sessao.trabalho
+        Thread {
+            val bmp = Imagem.lerReduzida(contentResolver, uri, 4000)
+            runOnUiThread {
+                if (bmp == null) {
+                    avisar("Não consegui abrir essa foto.")
+                } else {
+                    trabalho.fonte = bmp
+                    trabalho.miniatura = Imagem.reduzir(bmp, 1200)
+                    trabalho.deitado = bmp.width > bmp.height
+                    depois()
+                }
+            }
+        }.start()
+    }
+
+    private fun nomeDoArquivo(uri: Uri): String {
+        return try {
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val i = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (i >= 0 && cursor.moveToFirst()) cursor.getString(i) ?: "" else ""
+            } ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun abrirDocumento(uri: Uri) {
+        val t = Trabalho("doc")
+        t.qualidade = 4
+        t.semBorda = false
+        t.papel = Catalogo.a4
+        t.docUri = uri
+        t.docNome = nomeDoArquivo(uri)
+        val tipo = contentResolver.getType(uri) ?: ""
+        t.docPdf = tipo == "application/pdf" || t.docNome.lowercase().endsWith(".pdf")
+        sessao.trabalho = t
+        avisar("Abrindo o arquivo...")
+        Thread {
+            var deuCerto = true
+            if (t.docPdf) {
+                val n = Imagem.contarPaginas(contentResolver, uri)
+                if (n <= 0) {
+                    deuCerto = false
+                } else {
+                    t.docPaginas = n
+                    t.de = 1
+                    t.ate = n
+                }
+            } else {
+                val bmp = Imagem.lerReduzida(contentResolver, uri, 3500)
+                if (bmp == null) {
+                    deuCerto = false
+                } else {
+                    t.fonte = bmp
+                    t.docPaginas = 1
+                    t.de = 1
+                    t.ate = 1
+                }
+            }
+            runOnUiThread {
+                if (deuCerto) {
+                    ir(PaginaOpcoes(this))
+                } else {
+                    avisar("Não consegui abrir esse arquivo. Use PDF ou imagem.")
+                }
+            }
+        }.start()
+    }
+
+    // ---------- Teste de impressão ----------
+
+    fun imprimirTeste() {
+        avisar("Enviando a página de teste...")
+        Thread {
+            var mensagem: String
+            try {
+                val papel = Catalogo.a4
+                val opc = OpcoesImpressao(
+                    nomeMedia = papel.media,
+                    larguraCentMm = papel.largura,
+                    alturaCentMm = papel.altura,
+                    tipoPapel = null,
+                    qualidade = 4,
+                    colorido = true,
+                    semBorda = false,
+                    copias = 1,
+                    conteudo = "auto"
+                )
+                val r = Impressao.enviar(sessao, Imagem.paginaTeste(), opc)
+                mensagem = if (r.deuCerto) {
+                    "Página de teste enviada."
+                } else {
+                    "A impressora recusou (código ${r.status})."
+                }
+            } catch (e: Exception) {
+                mensagem = "Não consegui enviar. Confira o Wi-Fi."
+            }
+            runOnUiThread { avisar(mensagem) }
+        }.start()
     }
 
     // ---------- Atualização do app ----------
 
-    private fun verificarAtualizacao() {
-        val atual = try {
-            PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)).toInt()
-        } catch (e: Exception) {
-            return
-        }
+    fun procurarAtualizacao(avisarResultado: Boolean) {
         Thread {
             try {
                 val nova = Atualizacao.verificar()
-                if (nova != null && nova.numero > atual) {
-                    runOnUiThread { mostrarAtualizacao(nova) }
-                }
-            } catch (e: Exception) {
-                // sem internet ou sem resposta: segue sem avisar
-            }
-        }.start()
-    }
-
-    private fun mostrarAtualizacao(nova: Atualizacao.Nova) {
-        findViewById<TextView>(R.id.texto_atualizacao).text =
-            "Tem versão nova do app: ${nova.nome}"
-        findViewById<Button>(R.id.botao_atualizar).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(nova.link)))
-        }
-        findViewById<View>(R.id.caixa_atualizacao).visibility = View.VISIBLE
-    }
-
-    // ---------- Achar a impressora na rede ----------
-
-    private fun procurar() {
-        pararBusca()
-        achouAlgo = false
-        textoEstado.text = "Procurando a impressora no Wi-Fi..."
-        val gerente = getSystemService(Context.NSD_SERVICE) as NsdManager
-        nsd = gerente
-        val ouvinte = object : NsdManager.DiscoveryListener {
-            override fun onDiscoveryStarted(tipo: String) {}
-
-            override fun onServiceFound(servico: NsdServiceInfo) {
-                try {
-                    gerente.resolveService(servico, object : NsdManager.ResolveListener {
-                        override fun onResolveFailed(info: NsdServiceInfo, erro: Int) {}
-                        override fun onServiceResolved(info: NsdServiceInfo) {
-                            achou(info)
-                        }
-                    })
-                } catch (e: Exception) {
-                    // outra busca já está resolvendo; tudo bem
-                }
-            }
-
-            override fun onServiceLost(servico: NsdServiceInfo) {}
-            override fun onDiscoveryStopped(tipo: String) {}
-
-            override fun onStartDiscoveryFailed(tipo: String, erro: Int) {
                 runOnUiThread {
-                    textoEstado.text = "Não consegui procurar. Digite o número (IP) da impressora."
-                }
-            }
-
-            override fun onStopDiscoveryFailed(tipo: String, erro: Int) {}
-        }
-        descoberta = ouvinte
-        try {
-            gerente.discoverServices("_ipp._tcp", NsdManager.PROTOCOL_DNS_SD, ouvinte)
-        } catch (e: Exception) {
-            textoEstado.text = "Não consegui procurar. Digite o número (IP) da impressora."
-            return
-        }
-        handler.postDelayed({
-            if (descoberta === ouvinte) {
-                pararBusca()
-                if (!achouAlgo) {
-                    textoEstado.text =
-                        "Não achei. Confira se o celular e a impressora estão no mesmo Wi-Fi."
-                }
-            }
-        }, 12000)
-    }
-
-    private fun achou(info: NsdServiceInfo) {
-        val endereco = info.host?.hostAddress ?: return
-        if (endereco.contains(":")) return
-        if (achouAlgo) return
-        achouAlgo = true
-        val rp = info.attributes["rp"]?.toString(Charsets.UTF_8)
-        runOnUiThread {
-            porta = if (info.port > 0) info.port else 631
-            caminho = if (!rp.isNullOrEmpty()) rp.trimStart('/') else "ipp/print"
-            campoIp.setText(endereco)
-            pararBusca()
-            conectar()
-        }
-    }
-
-    private fun pararBusca() {
-        val ouvinte = descoberta
-        val gerente = nsd
-        descoberta = null
-        if (ouvinte != null && gerente != null) {
-            try {
-                gerente.stopServiceDiscovery(ouvinte)
-            } catch (e: Exception) {
-                // já estava parada
-            }
-        }
-    }
-
-    // ---------- Falar com a impressora ----------
-
-    private fun conectar() {
-        val ip = campoIp.text.toString().trim()
-        if (ip.isEmpty()) {
-            Toast.makeText(this, "Toque em Procurar ou digite o IP.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        conectada = false
-        textoEstado.text = "Conectando..."
-        textoInfo.text = ""
-        Thread {
-            try {
-                val r = IppCliente.obterAtributos(ip, porta, caminho)
-                runOnUiThread { mostrarImpressora(ip, r) }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    textoEstado.text =
-                        "Não consegui falar com a impressora. Confira o Wi-Fi e o número (IP)."
-                }
-            }
-        }.start()
-    }
-
-    private fun mostrarImpressora(ip: String, r: IppResposta) {
-        if (!r.deuCerto) {
-            textoEstado.text = "A impressora respondeu com erro (código ${r.status})."
-            return
-        }
-        conectada = true
-        getSharedPreferences("print_studio", Context.MODE_PRIVATE)
-            .edit().putString("ip", ip).apply()
-
-        val nome = r.texto("printer-make-and-model") ?: r.texto("printer-name") ?: "Impressora"
-        val situacao = when (r.numeros("printer-state").firstOrNull()) {
-            3 -> "pronta"
-            4 -> "imprimindo"
-            5 -> "parada"
-            else -> "conectada"
-        }
-        textoEstado.text = "Conectada: $nome ($situacao)"
-
-        val nomesTinta = r.textos("marker-names")
-        val niveis = r.numeros("marker-levels")
-        val linhas = ArrayList<String>()
-        for (i in niveis.indices) {
-            if (niveis[i] in 0..100) {
-                val n = if (i < nomesTinta.size) nomesTinta[i] else "tinta ${i + 1}"
-                linhas.add("$n: ${niveis[i]}%")
-            }
-        }
-        textoInfo.text = if (linhas.isEmpty()) "" else "Tinta: " + linhas.joinToString(" | ")
-
-        val chaves = r.textos("media-type-supported")
-        if (chaves.isNotEmpty()) {
-            val lista = ArrayList<Tipo>()
-            lista.add(Tipo("Automático (a impressora decide)", null))
-            for (c in chaves) {
-                lista.add(Tipo(nomesDeTipo[c] ?: c, c))
-            }
-            spTipo.adapter = adaptador(lista)
-        }
-    }
-
-    // ---------- Foto ----------
-
-    private fun abrirFoto(uri: Uri) {
-        val bitmap = lerFotoReduzida(uri, 4000)
-        if (bitmap == null) {
-            Toast.makeText(this, "Não consegui abrir essa foto.", Toast.LENGTH_LONG).show()
-            return
-        }
-        foto = bitmap
-        findViewById<ImageView>(R.id.previa).setImageBitmap(bitmap)
-        textoResultado.text = "Foto pronta."
-    }
-
-    // Lê a foto em tamanho menor para o celular não travar com fotos enormes.
-    private fun lerFotoReduzida(uri: Uri, ladoMaximo: Int): Bitmap? {
-        return try {
-            val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, medidas)
-            }
-            var reducao = 1
-            while (medidas.outWidth / reducao > ladoMaximo ||
-                medidas.outHeight / reducao > ladoMaximo
-            ) {
-                reducao *= 2
-            }
-            val opcoes = BitmapFactory.Options().apply { inSampleSize = reducao }
-            contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, opcoes)
-            }
-        } catch (e: Exception) {
-            null
-        }
-    }
-
-    // ---------- Imprimir ----------
-
-    private fun imprimir() {
-        val original = foto
-        if (original == null) {
-            Toast.makeText(this, "Escolha uma foto primeiro.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!conectada) {
-            Toast.makeText(this, "Conecte a impressora primeiro.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val ip = campoIp.text.toString().trim()
-        val papel = spPapel.selectedItem as Papel
-        val tipo = spTipo.selectedItem as Tipo
-        val qualidade = spQualidade.selectedItem as Qualidade
-        val colorido = spCor.selectedItemPosition == 0
-        val copias = (campoCopias.text.toString().toIntOrNull() ?: 1).coerceIn(1, 99)
-
-        val opcoes = OpcoesImpressao(
-            nomeMedia = papel.media,
-            larguraCentMm = papel.largura,
-            alturaCentMm = papel.altura,
-            tipoPapel = tipo.chave,
-            qualidade = qualidade.valor,
-            colorido = colorido,
-            semBorda = chaveSemBorda.isChecked,
-            copias = copias
-        )
-
-        botaoImprimir.isEnabled = false
-        textoResultado.text = "Enviando para a impressora..."
-
-        Thread {
-            try {
-                var imagem = original
-                // O papel é sempre em pé; se a foto está deitada, giramos ela.
-                if (imagem.width > imagem.height) {
-                    val m = Matrix()
-                    m.postRotate(90f)
-                    imagem = Bitmap.createBitmap(imagem, 0, 0, imagem.width, imagem.height, m, true)
-                }
-                val saida = ByteArrayOutputStream()
-                imagem.compress(Bitmap.CompressFormat.JPEG, 95, saida)
-                val r = IppCliente.imprimir(ip, porta, caminho, saida.toByteArray(), opcoes)
-                runOnUiThread {
-                    botaoImprimir.isEnabled = true
-                    textoResultado.text = if (r.deuCerto) {
-                        "Pronto! A foto foi enviada para a impressora."
-                    } else {
-                        "A impressora recusou (código ${r.status}). " +
-                            (r.texto("status-message") ?: "")
+                    if (nova != null && nova.numero > sessao.versaoAtual) {
+                        sessao.atualizacao = nova
+                        atualizarSeAtualizavel()
+                        if (avisarResultado) avisar("Tem versão nova: ${nova.nome}. Veja na tela inicial.")
+                    } else if (avisarResultado) {
+                        avisar("Você já está na versão mais nova.")
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    botaoImprimir.isEnabled = true
-                    textoResultado.text = "Não consegui enviar. Confira o Wi-Fi e tente de novo."
-                }
+                if (avisarResultado) runOnUiThread { avisar("Não consegui verificar. Confira a internet.") }
             }
         }.start()
     }

@@ -29,7 +29,8 @@ class OpcoesImpressao(
     val qualidade: Int,
     val colorido: Boolean,
     val semBorda: Boolean,
-    val copias: Int
+    val copias: Int,
+    val conteudo: String = "photo"
 )
 
 private class Escritor {
@@ -236,7 +237,7 @@ object IppCliente {
         e.inteiro(0x23, "print-quality", o.qualidade)
         e.texto(0x44, "print-color-mode", if (o.colorido) "color" else "monochrome")
         e.texto(0x44, "print-scaling", if (o.semBorda) "fill" else "fit")
-        e.texto(0x44, "print-content-optimize", "photo")
+        e.texto(0x44, "print-content-optimize", o.conteudo)
 
         if (comColecao) {
             e.inicioColecao("media-col")
