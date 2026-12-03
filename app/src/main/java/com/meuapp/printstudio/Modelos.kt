@@ -163,6 +163,7 @@ class Sessao {
     var porta = 631
     var caminho = "ipp/print"
     var conectada = false
+    var protegida = false
     var nomeImpressora = ""
     var situacao = ""
     var mensagem = "Toque em Procurar para achar a impressora."

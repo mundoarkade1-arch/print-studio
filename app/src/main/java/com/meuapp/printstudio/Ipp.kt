@@ -4,6 +4,9 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 
 // Resposta da impressora.
 class IppResposta(val status: Int, val atributos: Map<String, List<ByteArray>>) {
@@ -130,7 +133,19 @@ object IppCliente {
         if (!Seguranca.portaValida(porta) || !Seguranca.caminhoValido(caminho)) {
             throw IllegalArgumentException("endereco da impressora invalido")
         }
-        val conexao = URL("http://$host:$porta/$caminho").openConnection() as HttpURLConnection
+        // Usa https (protegido) se a impressora aceitar. Senão, usa http comum.
+        val protegido = Protecao.httpsDisponivel(host, porta)
+        val esquema = if (protegido) "https" else "http"
+        val conexao = URL("$esquema://$host:$porta/$caminho").openConnection() as HttpURLConnection
+        val confianca: Protecao.Confianca? = if (conexao is HttpsURLConnection) {
+            val preparo = Protecao.preparar(host, porta)
+            conexao.sslSocketFactory = preparo.first
+            // A impressora não tem nome na internet. Quem garante é o certificado guardado.
+            conexao.hostnameVerifier = HostnameVerifier { _, _ -> true }
+            preparo.second
+        } else {
+            null
+        }
         try {
             conexao.instanceFollowRedirects = false
             conexao.requestMethod = "POST"
@@ -144,6 +159,9 @@ object IppCliente {
             val fluxo = if (codigo in 200..299) conexao.inputStream else conexao.errorStream
             val bytes = fluxo?.use { Seguranca.lerComLimite(it) } ?: ByteArray(0)
             return interpretar(bytes)
+        } catch (e: SSLException) {
+            if (confianca != null && confianca.mudou) throw CertificadoMudouException()
+            throw e
         } finally {
             conexao.disconnect()
         }

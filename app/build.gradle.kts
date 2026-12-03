@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.meuapp.printstudio"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.meuapp.printstudio"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.$versionCode"
     }

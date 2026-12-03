@@ -35,6 +35,14 @@ class Rede(private val a: MainActivity) {
             try {
                 val r = IppCliente.obterAtributos(ip, s.porta, s.caminho)
                 a.runOnUiThread { aplicar(ip, r) }
+            } catch (e: CertificadoMudouException) {
+                a.runOnUiThread {
+                    s.conectada = false
+                    s.mensagem = "O certificado da impressora mudou. Se você atualizou ou trocou " +
+                        "a impressora, vá em Configurações, toque em Esquecer impressora e conecte " +
+                        "de novo. Se não, não use esta rede."
+                    a.atualizarSeAtualizavel()
+                }
             } catch (e: Exception) {
                 a.runOnUiThread {
                     s.mensagem =
@@ -54,6 +62,7 @@ class Rede(private val a: MainActivity) {
             return
         }
         s.conectada = true
+        s.protegida = Protecao.protegida(ip, s.porta)
         s.ip = ip
         a.getSharedPreferences("print_studio", Context.MODE_PRIVATE).edit()
             .putString("ip", ip)

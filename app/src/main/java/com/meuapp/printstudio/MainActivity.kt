@@ -24,6 +24,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         rede = Rede(this)
+        Protecao.iniciar(this)
 
         val raiz = LinearLayout(this)
         raiz.orientation = LinearLayout.VERTICAL
@@ -97,6 +100,14 @@ class MainActivity : AppCompatActivity() {
         raiz.addView(barra)
         raiz.addView(barraProgresso, lpProgresso)
         raiz.addView(conteudo, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Android 15 desenha o app por baixo das barras do sistema. Aqui damos o espaço.
+        ViewCompat.setOnApplyWindowInsetsListener(raiz) { v, insets ->
+            val b = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
         setContentView(raiz)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -332,6 +343,8 @@ class MainActivity : AppCompatActivity() {
     fun esquecerImpressora() {
         sessao.ip = ""
         sessao.conectada = false
+        sessao.protegida = false
+        Protecao.esquecerTudo()
         sessao.nomeImpressora = ""
         sessao.situacao = ""
         sessao.tintas = emptyList()

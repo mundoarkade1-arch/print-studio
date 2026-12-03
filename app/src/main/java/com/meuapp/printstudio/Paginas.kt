@@ -168,7 +168,8 @@ class PaginaInicio(a: MainActivity) : Pagina(a) {
         val s = a.sessao
         val conectando = s.mensagem == "Conectando..."
         val texto = when {
-            s.conectada -> "Conectada - ${s.situacao}"
+            s.conectada -> "Conectada - ${s.situacao}" +
+                if (s.protegida) ", protegida" else ", sem criptografia"
             conectando -> "Conectando..."
             else -> "Sem conexão. Toque para conectar"
         }
@@ -601,6 +602,9 @@ class PaginaImprimir(a: MainActivity) : Pagina(a) {
                 } else {
                     erro = imprimirDocumento(t, opc, resultado)
                 }
+            } catch (e: CertificadoMudouException) {
+                erro = "O certificado da impressora mudou. Em Configurações, toque em " +
+                    "Esquecer impressora e conecte de novo."
             } catch (e: Exception) {
                 erro = "Não consegui enviar. Confira o Wi-Fi e tente de novo."
             } catch (e: OutOfMemoryError) {
