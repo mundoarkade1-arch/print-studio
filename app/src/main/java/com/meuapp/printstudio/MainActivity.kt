@@ -188,6 +188,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun abrirLink(link: String) {
+        if (!link.startsWith("https://github.com/mundoarkade1-arch/print-studio/")) {
+            avisar("Link recusado por segurança.")
+            return
+        }
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
     }
 

@@ -18,6 +18,8 @@ object Seguranca {
         for (i in 0 until 4) {
             val p = partes[i]
             if (p.isEmpty() || p.length > 3 || !p.all { it in '0'..'9' }) return false
+            // Zero na frente (como 010) pode ser lido como outro número. Recusa.
+            if (p.length > 1 && p[0] == '0') return false
             n[i] = p.toInt()
             if (n[i] > 255) return false
         }

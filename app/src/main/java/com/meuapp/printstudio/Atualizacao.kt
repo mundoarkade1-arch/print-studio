@@ -20,6 +20,9 @@ object Atualizacao {
     private const val ENDERECO =
         "https://api.github.com/repos/mundoarkade1-arch/print-studio/releases/latest"
 
+    // O APK do app é pequeno. Acima de 100 MB, algo está errado.
+    private const val LIMITE_APK = 100L * 1024 * 1024
+
     // Só baixamos APK que venha das versões deste repositório.
     private const val ORIGEM_APK =
         "https://github.com/mundoarkade1-arch/print-studio/releases/download/"
@@ -32,7 +35,9 @@ object Atualizacao {
             conexao.setRequestProperty("Accept", "application/vnd.github+json")
             conexao.setRequestProperty("User-Agent", "print-studio")
             if (conexao.responseCode != 200) return null
-            val texto = conexao.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            val texto = conexao.inputStream.use {
+                Seguranca.lerComLimite(it).toString(Charsets.UTF_8)
+            }
             val json = JSONObject(texto)
             val tag = json.getString("tag_name")
             val numero = tag.substringAfterLast('.').toIntOrNull() ?: return null
@@ -76,6 +81,9 @@ object Atualizacao {
                 throw IllegalStateException("codigo ${conexao.responseCode}")
             }
             val total = if (conexao.contentLengthLong > 0) conexao.contentLengthLong else nova.tamanho
+            if (total > LIMITE_APK) {
+                throw IllegalStateException("arquivo grande demais")
+            }
             conexao.inputStream.use { entrada ->
                 destino.outputStream().use { saida ->
                     val bloco = ByteArray(32768)
@@ -86,6 +94,9 @@ object Atualizacao {
                         if (n < 0) break
                         saida.write(bloco, 0, n)
                         lidos += n
+                        if (lidos > LIMITE_APK) {
+                            throw IllegalStateException("arquivo grande demais")
+                        }
                         if (total > 0) {
                             val pct = (lidos * 100 / total).toInt().coerceIn(0, 100)
                             if (pct != ultimo) {
@@ -95,6 +106,11 @@ object Atualizacao {
                         }
                     }
                 }
+            }
+            // Confere se o arquivo chegou inteiro.
+            if (nova.tamanho > 0 && destino.length() != nova.tamanho) {
+                destino.delete()
+                throw IllegalStateException("arquivo incompleto")
             }
         } finally {
             conexao.disconnect()
