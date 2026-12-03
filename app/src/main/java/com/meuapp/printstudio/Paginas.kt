@@ -614,7 +614,7 @@ class PaginaImprimir(a: MainActivity) : Pagina(a) {
                     resultado.text = "Pronto! Foi enviado para a impressora."
                     Historico.adicionar(
                         a,
-                        "${t.descricao()} - ${t.papelDaFolha().nome}, ${if (t.colorido) "colorido" else "P&B"}, ${t.copias} cópia(s)"
+                        "${if (t.modo == "doc") "Documento" else t.descricao()} - ${t.papelDaFolha().nome}, ${if (t.colorido) "colorido" else "P&B"}, ${t.copias} cópia(s)"
                     )
                 } else {
                     resultado.text = falha
